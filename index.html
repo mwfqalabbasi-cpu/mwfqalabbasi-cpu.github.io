@@ -20,6 +20,10 @@
     .cat-tab.on{color:var(--text);font-weight:800}
     .cat-tab.on::after{content:"";position:absolute;inset-inline:0;bottom:4px;height:3px;border-radius:3px;background:var(--btn-grad)}
     .listings-card{scroll-margin-top:60px}
+    .listing-meta a{color:var(--primary);font-weight:700}
+    footer{padding-bottom:100px!important}
+    .verify-bar{display:none;margin:12px auto;max-width:640px;padding:14px;border:2px solid #f59e0b;border-radius:14px;background:var(--field);text-align:center}
+    .verify-bar .btn{margin:6px 4px 0}
     .list-tools{display:flex;gap:8px;margin-bottom:14px}
     .list-tools .input{flex:1;min-width:0}
     button.listing-link{background:none;border:0;padding:0;cursor:pointer;font-family:inherit;align-self:flex-start}
@@ -204,6 +208,12 @@
   </header>
 
   <main class="container">
+    <div id="verifyBar" class="verify-bar" role="alert">
+      <div>⚠️ بريد المسؤول غير مفعّل. لن تستطيع النشر أو التعديل أو فتح الإدارة قبل تفعيله.</div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="sendVerify()">📧 أرسل رابط التفعيل</button>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="checkVerify()">✅ فعّلت البريد</button>
+      <div id="verifyMsg" class="muted"></div>
+    </div>
     <section class="hero">
       <h1>سوقك الذكي للبيع والشراء</h1>
       <p>تصفّح الإعلانات المنشورة، وأرسل طلب شراء بحسابك، واسأل المساعد الذكي ليبحث ويقارن ويقدّر السعر العادل.</p>
@@ -661,6 +671,15 @@ Claude أو Gemini API Key (اختياري)|Claude or Gemini API key (optional)|
     function toast(msg, type) {
       const t = document.getElementById("toast"); t.textContent = msg; t.className = "toast show" + (type === "err" ? " err" : "");
       clearTimeout(toast._t); toast._t = setTimeout(() => t.className = "toast", 2600);
+    }
+    const sayVerify = m => document.getElementById("verifyMsg").textContent = m;
+    async function sendVerify() {
+      try { await cloud.verify(); sayVerify("أرسلنا الرابط إلى بريدك. افتحه (وافحص البريد غير المرغوب)، ثم ارجع واضغط «فعّلت البريد»."); }
+      catch (e) { sayVerify("تعذّر الإرسال، انتظر بضع دقائق ثم حاول مرة أخرى."); }
+    }
+    async function checkVerify() {
+      try { if (await cloud.verified()) return location.reload(); sayVerify("البريد ما زال غير مفعّل. اضغط الرابط في الرسالة أولاً."); }
+      catch (e) { sayVerify("تعذّر التحقق، تأكد من الإنترنت."); }
     }
     function toggleTheme() {
       const n = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -2919,6 +2938,8 @@ ${String(local.text || '').slice(0, 1200)}`;
           }
         };
         cloud.reset = email => A.sendPasswordResetEmail(auth, email);
+        cloud.verify = () => A.sendEmailVerification(auth.currentUser);
+        cloud.verified = async () => { const u = auth.currentUser; if (!u) return false; await u.reload(); if (!auth.currentUser.emailVerified) return false; await auth.currentUser.getIdToken(true); return true; };
         cloud.out = async () => { clearInterval(hb); const u = auth.currentUser; try { if (u) { await F.setDoc(F.doc(db, "members", u.uid), { lastSeen: 0, online: false }, { merge: true }); await F.setDoc(F.doc(db, "public_members", u.uid), { online: false, lastSeen: 0 }, { merge: true }); } } catch (e) {} cloud.user = null; try { await A.signOut(auth); } catch (e) {} };
         window.addEventListener("pagehide", () => {
           const u = auth.currentUser; if (!u) return;
@@ -2974,6 +2995,7 @@ ${String(local.text || '').slice(0, 1200)}`;
           else refreshMembers();
           cloud.admins = []; cloud._asked = false;
           cloud.isOwner = !!(u && String(u.email || "").toLowerCase() === OWNER_EMAIL);
+          document.getElementById("verifyBar").style.display = cloud.isOwner && !u.emailVerified ? "block" : "none";
           if (u) {
             cloud.user = { id: u.uid, name: u.displayName || "عضو" }; session = u.uid;
             delUnsub = F.onSnapshot(F.doc(db, "deleted", u.uid), sn => { if (sn.exists()) { clearInterval(hb); A.signOut(auth); toast("تم حذف هذا الحساب من قبل الإدارة", "err"); } }, () => {});
